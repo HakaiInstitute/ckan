@@ -80,7 +80,7 @@ sudo bash ./pg_backup_rotated.sh
 Also snapshot the storage volume — 
 ```bash
 cd ~/ckan/contrib/docker
-bash ./backup_ckan_volumes.sh
+sudo bash ./backup_ckan_volumes.sh
 ```
 covers `docker_ckan_storage`.
 
@@ -257,13 +257,13 @@ So this is a dump and restore, not an image swap.
 > back to `latest` here, at the start of this step.
 
 ```bash
-cd contrib/docker
+cd ~/ckan/contrib/docker
 ENVFILE=./.hakaienv     # or .mappenv / .iysenv
 
 # 1. Drop the dead PostGIS table first, so the dump carries no PostGIS
 #    dependency at all and the 3.3 -> 3.6 jump becomes irrelevant.
 #    ckanext-spatial no longer reads or writes it.
-docker exec db psql -U ckan -d ckan -c "DROP TABLE IF EXISTS package_extent"
+sudo docker exec db psql -U ckan -d ckan -c "DROP TABLE IF EXISTS package_extent"
 
 > **Restoring a 2.9 dump over an already-migrated database does not work.**
 > `pg_restore --clean --if-exists` only drops objects that exist *in the
@@ -298,31 +298,32 @@ docker exec db psql -U ckan -d ckan -c "DROP TABLE IF EXISTS package_extent"
 #    NO -t. A TTY rewrites every \n as \r\n on the way out, which silently
 #    corrupts a -Fc dump and makes pg_restore fail with
 #    "could not read from input file: end of file".
-docker exec db pg_dump -U ckan -Fc ckan      > /tmp/ckan.dump
-docker exec db pg_dump -U ckan -Fc datastore > /tmp/datastore.dump
+sudo docker exec db pg_dump -U ckan -Fc ckan      > /tmp/ckan.dump
+sudo docker exec db pg_dump -U ckan -Fc datastore > /tmp/datastore.dump
 
 # 3. VERIFY THE DUMPS BEFORE DESTROYING ANYTHING. --list parses the whole
 #    archive without touching the database; if it prints a TOC the dump is
 #    readable. Do not continue if either of these fails.
-docker exec -i db pg_restore --list < /tmp/ckan.dump      | tail -5
-docker exec -i db pg_restore --list < /tmp/datastore.dump | tail -5
+sudo docker exec -i db pg_restore --list < /tmp/ckan.dump      | tail -5
+sudo docker exec -i db pg_restore --list < /tmp/datastore.dump | tail -5
 
 # 4. Replace the volume. THIS DESTROYS THE OLD DATABASE - keep the dumps.
-docker compose --env-file $ENVFILE rm -f -s db
-docker volume rm docker_pg_data
-docker compose --env-file $ENVFILE build db
-docker compose --env-file $ENVFILE up -d db      # now PostgreSQL 16
+sudo docker compose --env-file $ENVFILE rm -f -s db
+sudo docker volume rm docker_pg_data
+### TODO: I need to push the new db built image as the current one is not on 16
+sudo docker compose --env-file $ENVFILE build db
+sudo docker compose --env-file $ENVFILE up -d db      # now PostgreSQL 16
 
 # 5. Restore. The init scripts already recreate the `ckan` and `datastore_ro`
 #    roles and an empty `ckan`/`datastore` pair, so restore with --no-owner
 #    and --clean to avoid ownership and duplicate-object noise.
-docker exec -i db pg_restore -U ckan -d ckan      --no-owner --clean --if-exists < /tmp/ckan.dump
-docker exec -i db pg_restore -U ckan -d datastore --no-owner --clean --if-exists < /tmp/datastore.dump
+sudo docker exec -i db pg_restore -U ckan -d ckan --no-owner --clean --if-exists < /tmp/ckan.dump
+sudo docker exec -i db pg_restore -U ckan -d datastore --no-owner --clean --if-exists < /tmp/datastore.dump
 
 # 6. Re-grant the datastore read-only permissions.
-docker compose --env-file $ENVFILE up -d ckan
-docker exec -it ckan ckan -c /srv/app/ckan.ini datastore set-permissions \
-  | docker exec -i db psql -U ckan -d datastore
+sudo docker compose --env-file $ENVFILE up -d ckan
+sudo docker exec -it ckan ckan -c /srv/app/ckan.ini datastore set-permissions \
+  | sudo docker exec -i db psql -U ckan -d datastore
 ```
 
 > **If `pg_restore` says "could not read from input file: end of file"**, the
@@ -377,14 +378,14 @@ The API keeps working, which makes this easy to misread as a template bug.
 
 ```bash
 for v in docker_ckan_storage docker_ckan_config; do
-  docker run --rm -v "$v":/data alpine chown -R 503:502 /data
+  sudo docker run --rm -v "$v":/data alpine chown -R 503:502 /data
 done
 ```
 
 Check it took:
 
 ```bash
-docker run --rm -v docker_ckan_storage:/data alpine \
+sudo docker run --rm -v docker_ckan_storage:/data alpine \
   sh -c 'stat -c "%u:%g" /data/*'     # expect 503:502
 ```
 
@@ -463,8 +464,8 @@ DCAT and schema.org output and the /geo endpoints read.
 Report first, then write:
 
 ```bash
-docker exec -it ckan ckan -c /srv/app/ckan.ini spatial fit-to-globe
-docker exec -it ckan ckan -c /srv/app/ckan.ini spatial fit-to-globe --commit
+sudo docker exec -it ckan ckan -c /srv/app/ckan.ini spatial fit-to-globe
+sudo docker exec -it ckan ckan -c /srv/app/ckan.ini spatial fit-to-globe --commit
 ```
 
 It is idempotent - a second run reports `0 to fit`. It writes to the extras
@@ -505,7 +506,7 @@ ship it, so do not expect to be able to swap that image in instead.
 > data_dict is too large". Confirm which schema is live first:
 >
 > ```bash
-> docker exec solr curl -sG 'http://localhost:8983/solr/ckan/schema' \
+> sudo docker exec solr curl -sG 'http://localhost:8983/solr/ckan/schema' \
 >   | python3 -c 'import sys,json;s=json.load(sys.stdin)["schema"];print(s["name"],s["version"])'
 > ```
 >
