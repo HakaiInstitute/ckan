@@ -162,7 +162,11 @@ CKAN__LOCALE_DEFAULT = en
 CKAN__LOCALE_ORDER = en
 CKAN__LOCALES_OFFERED = en
 
-#CKAN__TEMPLATE_HEAD_END = <!-- Global site tag (gtag__js) - Google Analytics --><script async src="https://www__googletagmanager__com/gtag/js?id=CHANGE_ME"></script>
+# No Google Analytics here yet. CKAN 2.11 removed `ckan.template_head_end`,
+# which is where the tag used to go, and a value set there now renders as
+# nothing at all without erroring - so adding the script tag back here will
+# look like it worked and will not. Site markup goes in a base.html that
+# overrides the head_extras block; see ckanext-hakai for the pattern.
 
 # Email
 #CKAN___EMAIL_TO=
