@@ -601,22 +601,22 @@ curl -fsS http://localhost:5000/api/3/action/status_show | jq .result.ckan_versi
 >
 > `SpatialQuery.update_config` appends whichever its backend needs, so the
 > default empty list is fine. But the append cannot survive the option being
-> set from the environment:
+> set from the environment. The overwrite does **not** come from CKAN core:
+> this key is not in core's `CONFIG_FROM_ENV_VARS` (that dict only covers a
+> fixed handful such as `sqlalchemy.url`, `solr_url` and `ckan.site_url`). It
+> comes from `ckanext-envvars`, which is itself an `IConfigurer`:
 >
 > ```python
 > # ckan/config/environment.py, update_config()
-> for option in CONFIG_FROM_ENV_VARS:
->     from_env = os.environ.get(CONFIG_FROM_ENV_VARS[option], None)
->     if from_env:
->         config[option] = from_env          # <- raw envvar, overwriting
-> ...
 > for plugin in p.PluginImplementations(p.IConfigurer):
->     plugin.update_config(config)           # <- spatial appends here
+>     plugin.update_config(config)   # spatial_query appends its parser;
+>                                    # envvars writes every CKAN__/CKANEXT__
+>                                    # envvar over config as a raw value
 > ```
 >
-> `update_config()` runs again on **every** plugin load, and starts by writing
-> each `CKAN__` envvar back over config. So any plugin loaded after
-> `spatial_query` wipes the appended parser.
+> `update_config()` runs again on **every** plugin load, and envvars writes
+> the env value back each time, so the env value is what search sees, not
+> spatial's appended list.
 >
 > The failure is therefore counter-intuitive: setting
 > `CKAN__SEARCH__SOLR_ALLOWED_QUERY_PARSERS = frange` does not *add to*
@@ -630,6 +630,18 @@ curl -fsS http://localhost:5000/api/3/action/status_show | jq .result.ckan_versi
 >
 > Listing both also means switching `CKANEXT__SPATIAL__SEARCH_BACKEND` later
 > does not silently break search a second time.
+>
+> This shipped broken: all three `.*env.template` files had `frange` alone
+> next to `solr-spatial-field`, and production map search returned nothing
+> after the upgrade. To check a running site:
+>
+> ```bash
+> docker exec ckan env | grep -E 'SOLR_ALLOWED_QUERY_PARSERS|SPATIAL__SEARCH_BACKEND'
+> curl -s 'https://<site>/api/3/action/package_search?rows=0&ext_bbox=-133.4,49.2,-120.9,52.4'
+> ```
+>
+> After editing the env file, use `docker compose up -d ckan`. A plain
+> `restart` does not re-read `env_file`. No reindex is needed.
 
 > **`ckan plugin-info` is broken in CKAN 2.12.1 and cannot be used here.**
 > `ckan/cli/plugin_info.py` calls `inspect.getargspec`, removed from Python in
