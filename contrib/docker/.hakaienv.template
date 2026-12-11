@@ -164,7 +164,12 @@ CKAN__LOCALE_DEFAULT = en
 CKAN__LOCALE_ORDER = en fr
 CKAN__LOCALES_OFFERED = en fr
 
-#CKAN__TEMPLATE_HEAD_END = <!-- Global site tag (gtag__js) - Google Analytics --><script async src="https://www__googletagmanager__com/gtag/js?id=CHANGE_ME"></script>
+# Google Analytics measurement ID, emitted by ckanext-hakai's base.html.
+# Unset means no tag, so staging and development do not report into the
+# production property. This was CKAN__TEMPLATE_HEAD_END until CKAN 2.11
+# removed `ckan.template_head_end` - a value set there now renders as nothing
+# at all, silently, so do not put the script tag back.
+#CKAN__HAKAI__GOOGLE_ANALYTICS_ID = CHANGE_ME
 
 # Email
 #CKAN___EMAIL_TO=
